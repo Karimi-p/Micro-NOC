@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block bare %}
+<main class="login">
+  <form class="login-card" method="post" action="/login">
+    <div class="brand brand-login">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 6l4 8 3-5 5 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span>Micro-NOC</span>
+    </div>
+    <h1>Sign in to the network operations console</h1>
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="field">Username
+      <input name="username" autocomplete="username" required autofocus maxlength="64">
+    </label>
+    <label class="field">Password
+      <input name="password" type="password" autocomplete="current-password" required maxlength="256">
+    </label>
+    <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+    <p class="dim small">Accounts are created by an administrator. Forgot your password? Ask your admin to reset it.</p>
+  </form>
+</main>
+{% endblock %}

@@ -1,0 +1,8 @@
+{% from "macros.html" import incident_row %}
+{% if items %}
+<ul class="inc-list">
+  {% for i in items %}{{ incident_row(i, router_names, csrf, can_edit, "/incidents") }}{% endfor %}
+</ul>
+{% else %}
+<div class="empty"><p>No incidents match these filters.</p>{% if status == "active" %}<p class="dim">The network is quiet. Resolved incidents are under <a href="/incidents?status=resolved">Resolved</a>.</p>{% endif %}</div>
+{% endif %}

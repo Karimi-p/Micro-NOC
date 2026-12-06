@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Settings</h1>
+  <p class="page-sub">People, API tokens, alert thresholds and where alerts go.</p>
+</header>
+{% if message %}<p class="callout callout-warn" role="alert">{{ message }}</p>{% endif %}
+{% if new_token %}
+<div class="callout callout-ok" role="status">
+  <p>Copy this token now. It is stored only as a hash and will not be shown again.</p>
+  <p><code class="token">{{ new_token }}</code></p>
+</div>
+{% endif %}
+
+<section class="panel" id="thresholds" aria-labelledby="th-h">
+  <header class="panel-head"><h2 id="th-h">Alert thresholds</h2><span class="dim small">The poller picks up changes on its next cycle</span></header>
+  <form method="post" action="/admin/thresholds" class="th-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    {% set groups = [
+      ("Client offline", [("offline_grace_seconds", "Missing from the router for", "seconds"), ("offline_ping_failures", "Or no ping reply for", "checks in a row")]),
+      ("Client slow", [("slow_latency_ms", "Latency above", "ms"), ("slow_jitter_ms", "Jitter above", "ms"), ("slow_loss_pct", "Packet loss above", "%"), ("slow_consecutive", "For", "checks in a row")]),
+      ("Congestion", [("congestion_util_pct", "Utilisation above", "% of capacity"), ("congestion_minutes", "For", "minutes")]),
+      ("Router health", [("cpu_pct", "CPU above", "%"), ("memory_pct", "Memory above", "%"), ("temperature_c", "Temperature above", "°C"), ("health_consecutive", "For", "polls in a row")]),
+      ("Flapping", [("flap_count", "Session drops", "or more"), ("flap_window_minutes", "Within", "minutes")]),
+      ("Lifecycle", [("clear_after_cycles", "Resolve after", "clean polls"), ("reopen_window_minutes", "Re-open instead of new within", "minutes")]),
+    ] %}
+    <div class="th-grid">
+    {% for title, fields in groups %}
+      <fieldset class="th-group">
+        <legend>{{ title }}</legend>
+        {% for key, label, unit in fields %}
+        <label class="th-field"><span>{{ label }}</span><input name="{{ key }}" value="{{ th[key] | string | replace('.0', '') }}" inputmode="decimal" required><span class="dim">{{ unit }}</span></label>
+        {% endfor %}
+      </fieldset>
+    {% endfor %}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save thresholds</button></div>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="ch-h">
+  <header class="panel-head"><h2 id="ch-h">Where alerts go</h2><span class="dim small">Configured in the environment file</span></header>
+  <ul class="channel-list">
+    {% for name, on in channels.items() %}
+    <li><span class="dot {{ 'dot-ok' if on else 'dot-off' }}" aria-hidden="true"></span>{{ name }} <span class="dim">{{ "connected" if on else "not configured" }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="small dim">Quiet hours: {{ settings.quiet_hours or "none" }} ({{ settings.timezone }}); only critical alerts go out during them.
+  Unacknowledged incidents escalate every {{ settings.escalate_after_minutes | num(0) }} minutes, up to level {{ settings.escalation_max_level }}.</p>
+</section>
+
+<div class="two-col">
+<section class="panel" id="users" aria-labelledby="users-h">
+  <header class="panel-head"><h2 id="users-h">People</h2></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>User</th><th>Role and access</th><th>Last sign-in</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td>{{ u.username }}{% if u.full_name %}<span class="sub dim">{{ u.full_name }}</span>{% endif %}</td>
+        <td>
+          <form class="inline-form" method="post" action="/admin/users/{{ u.id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <label class="sr-only" for="role-{{ u.id }}">Role</label>
+            <select id="role-{{ u.id }}" name="role">{% for r in roles %}<option value="{{ r.value }}" {% if u.role == r %}selected{% endif %}>{{ r.value | capitalize }}</option>{% endfor %}</select>
+            <label class="check"><input type="checkbox" name="is_active" value="true" {% if u.is_active %}checked{% endif %}> Active</label>
+            <label class="sr-only" for="pw-{{ u.id }}">New password</label>
+            <input id="pw-{{ u.id }}" class="input-small" type="password" name="password" placeholder="New password" autocomplete="new-password" minlength="10">
+            <button class="btn btn-small" type="submit">Save</button>
+          </form>
+        </td>
+        <td class="small">{{ u.last_login_at | ago }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <form class="form-grid" method="post" action="/admin/users">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field">Username<input name="username" required pattern="[A-Za-z0-9._-]+" minlength="2" maxlength="64"></label>
+    <label class="field">Full name<input name="full_name" maxlength="128"></label>
+    <label class="field">Password<input name="password" type="password" required minlength="10" autocomplete="new-password"><small>At least 10 characters.</small></label>
+    <label class="field">Role<select name="role"><option value="viewer">Viewer: can look</option><option value="engineer" selected>Engineer: can acknowledge and tune</option><option value="admin">Admin: everything</option></select></label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Add person</button></div>
+  </form>
+</section>
+
+<section class="panel" id="tokens" aria-labelledby="tok-h">
+  <header class="panel-head"><h2 id="tok-h">API tokens</h2><a class="small" href="/api/docs">API reference</a></header>
+  <ul class="plain-list">
+    {% for t in tokens %}
+    <li class="{% if t.revoked %}dim{% endif %}">
+      <span class="mono">{{ t.prefix }}…</span> {{ t.name }} <span class="dim small">for {{ t.user.username }}, used {{ t.last_used_at | ago }}</span>
+      {% if t.revoked %}<span class="tag">Revoked</span>{% else %}
+      <form class="inline-form" method="post" action="/admin/tokens/{{ t.id }}/revoke" data-confirm="Revoke {{ t.name }}? Anything using it stops working.">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="btn btn-small btn-danger" type="submit">Revoke</button>
+      </form>{% endif %}
+    </li>
+    {% else %}<li class="dim">No tokens yet.</li>{% endfor %}
+  </ul>
+  <form class="form-grid" method="post" action="/admin/tokens">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field">Name<input name="name" required maxlength="64" placeholder="grafana"></label>
+    <label class="field">Acts as<select name="owner_id">{% for u in users if u.is_active %}<option value="{{ u.id }}">{{ u.username }} ({{ u.role.value }})</option>{% endfor %}</select><small>The token gets this person's role.</small></label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Create token</button></div>
+  </form>
+</section>
+</div>
+{% endblock %}

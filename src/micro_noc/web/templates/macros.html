@@ -1,0 +1,51 @@
+{% macro sev(s) -%}
+<span class="sev sev-{{ s }}">{{ s | capitalize }}</span>
+{%- endmacro %}
+
+{% macro status_pill(s) -%}
+<span class="state state-{{ s }}">{{ {"open": "Open", "acknowledged": "Acknowledged", "resolved": "Resolved"}.get(s|string, s|string) }}</span>
+{%- endmacro %}
+
+{% macro client_state(s) -%}
+<span class="cstate cstate-{{ s }}"><i aria-hidden="true"></i>{{ {"online": "Online", "degraded": "Slow", "offline": "Offline", "unknown": "Missing"}.get(s|string, s|string) }}</span>
+{%- endmacro %}
+
+{% macro router_state(r) -%}
+{% if not r.enabled %}<span class="rstate rstate-off">Paused</span>
+{% else %}<span class="rstate rstate-{{ r.status }}">{{ {"up": "Up", "down": "Unreachable", "unknown": "Not polled"}.get(r.status|string) }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro meter(pct, warn=70, crit=85) -%}
+{% if pct is none %}<span class="dim">–</span>{% else %}
+<span class="meter {% if pct >= crit %}is-crit{% elif pct >= warn %}is-warn{% endif %}" title="{{ pct | num(1) }}%">
+  <span class="meter-bar"><span style="width: {{ [pct, 100] | min }}%"></span></span>
+  <span class="meter-val">{{ pct | num(0) }}%</span>
+</span>{% endif %}
+{%- endmacro %}
+
+{% macro sim_tag(r) -%}
+{% if r and r.is_simulated %}<span class="tag-sim" title="Synthetic data from the built-in simulator">Simulated</span>{% endif %}
+{%- endmacro %}
+
+{% macro incident_row(i, router_names, csrf, can_edit, back="") -%}
+<li class="inc inc-{{ i.severity }} {% if i.status == 'acknowledged' %}is-ack{% endif %}">
+  <div class="inc-main">
+    <a class="inc-title" href="/incidents/{{ i.id }}">{{ i.summary }}</a>
+    <p class="inc-meta">
+      {{ sev(i.severity) }}
+      <span>{{ rule_labels.get(i.rule, i.rule) }}</span>
+      {% if i.router_id and router_names.get(i.router_id) %}<span class="mono">{{ router_names[i.router_id] }}</span>{% endif %}
+      <span title="{{ i.opened_at | localtime('%Y-%m-%d %H:%M') }}">for {{ i.opened_at | since(i.resolved_at) }}</span>
+      {% if i.status == 'acknowledged' %}<span class="ack-by">Acknowledged by {{ i.acknowledged_by }}</span>{% endif %}
+      {% if i.escalation_level %}<span class="esc">Escalation level {{ i.escalation_level }}</span>{% endif %}
+    </p>
+  </div>
+  {% if can_edit and i.status == 'open' %}
+  <form method="post" action="/incidents/{{ i.id }}/ack" hx-post="/incidents/{{ i.id }}/ack" hx-swap="none">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="btn btn-small" type="submit">Acknowledge</button>
+  </form>
+  {% endif %}
+</li>
+{%- endmacro %}

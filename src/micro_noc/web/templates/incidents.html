@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Incidents{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Incidents</h1>
+  <p class="page-sub">One incident per problem. It stays open while the problem lasts and resolves itself once polls come back clean. Acknowledge to stop escalation.</p>
+</header>
+<section class="panel">
+  <form class="filters" method="get" action="/incidents" hx-get="/incidents" hx-target="#incident-rows" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true" role="search">
+    <nav class="seg" aria-label="Status">
+      {% for v, l in [("active", "Active"), ("open", "Open"), ("acknowledged", "Acknowledged"), ("resolved", "Resolved"), ("", "All")] %}
+        <a href="/incidents?status={{ v }}{% if severity %}&severity={{ severity }}{% endif %}{% if router_id %}&router_id={{ router_id }}{% endif %}" {% if status == v %}aria-current="true"{% endif %}>{{ l }}</a>
+      {% endfor %}
+    </nav>
+    <input type="hidden" name="status" value="{{ status }}">
+    <label class="field field-grow"><span class="sr-only">Search incidents</span><input type="search" name="q" value="{{ q }}" placeholder="Search summary or subject"></label>
+    <label class="field"><span class="sr-only">Severity</span>
+      <select name="severity">{% for v, l in [("", "Any severity"), ("critical", "Critical"), ("warning", "Warning"), ("info", "Info")] %}<option value="{{ v }}" {% if severity == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label class="field"><span class="sr-only">Rule</span>
+      <select name="rule"><option value="">Any problem type</option>{% for k, l in rules.items() %}<option value="{{ k }}" {% if rule == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    <label class="field"><span class="sr-only">Router</span>
+      <select name="router_id"><option value="">Any router</option>{% for r in routers %}<option value="{{ r.id }}" {% if router_id == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select>
+    </label>
+  </form>
+  <div id="incident-rows">{% include "partials/incident_rows.html" %}</div>
+</section>
+{% endblock %}

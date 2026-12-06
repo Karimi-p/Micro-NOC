@@ -1,0 +1,17 @@
+{% from "macros.html" import client_state %}
+{% for c in clients %}
+<tr>
+  <td><a href="/clients/{{ c.id }}">{{ c.name }}</a>{% if c.comment %}<span class="sub dim">{{ c.comment }}</span>{% endif %}</td>
+  <td>{{ client_state(c.status) }}</td>
+  <td class="mono small">{{ c.ip or "–" }}<span class="sub dim">{{ c.mac or "" }}</span></td>
+  <td class="mono small">{{ router_names.get(c.router_id, "") }}<span class="sub dim">{{ c.kind | upper if c.kind == 'dhcp' else ('PPPoE' if c.kind == 'pppoe' else 'Hotspot') }}</span></td>
+  <td class="num {% if c.status == 'degraded' and c.rtt_ms %}t-warn{% endif %}">{{ c.rtt_ms | num(0, ' ms') }}</td>
+  <td class="num {% if c.loss_pct and c.loss_pct > 0 %}t-warn{% endif %}">{{ c.loss_pct | num(0, '%') }}</td>
+  <td class="num mono small">{{ c.rate_down_bps | bps if c.present else "–" }}</td>
+  <td class="num mono small">{{ c.max_limit_down_bps | bps if c.max_limit_down_bps else "–" }}</td>
+  <td class="small">{% if c.present %}{{ c.session_uptime_seconds | duration }}{% else %}<span class="dim">Last seen {{ c.last_seen_at | ago }}</span>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="9" class="empty">No clients match. Clear the search or pick another status.</td></tr>
+{% endfor %}
+{% if clients|length >= 300 %}<tr><td colspan="9" class="dim small">Showing the first 300. Narrow the search to see more.</td></tr>{% endif %}

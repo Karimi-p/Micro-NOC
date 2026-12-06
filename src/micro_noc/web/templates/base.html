@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}Micro-NOC{% endblock %} – Micro-NOC</title>
+  <link rel="icon" href="/static/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/uPlot-1.6.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  <script src="/static/vendor/htmx-2.0.min.js" defer></script>
+  <script src="/static/vendor/uPlot-1.6.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+{% if user %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="rail">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 6l4 8 3-5 5 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <span>Micro-NOC</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      {% set nav = [("/", "Overview"), ("/incidents", "Incidents"), ("/routers", "Routers"), ("/clients", "Clients")] %}
+      {% for href, label in nav %}
+        {% set active = (path == href) or (href != "/" and path.startswith(href)) %}
+        <a href="{{ href }}" {% if active %}aria-current="page"{% endif %}>
+          {{ label }}
+          {% if href == "/incidents" and summary and summary.incidents_open %}<span class="badge badge-crit" title="Open, not acknowledged">{{ summary.incidents_open }}</span>{% endif %}
+        </a>
+      {% endfor %}
+      {% if is_admin %}<a href="/admin" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Settings</a>{% endif %}
+    </nav>
+    <div class="rail-foot">
+      {% if summary %}
+        {% set hb = summary.poller_seen_at %}
+        <p class="poller {% if not hb %}is-stale{% endif %}" title="Last completed poll cycle">
+          <span class="pulse" aria-hidden="true"></span>
+          Poller {{ hb | ago if hb else "has not run yet" }}
+        </p>
+      {% endif %}
+      <p class="who">{{ user.full_name or user.username }} <span class="role">{{ user.role }}</span></p>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <button class="link-button" type="submit">Sign out</button>
+      </form>
+    </div>
+  </aside>
+  <div class="main-col">
+    {% if summary and summary.simulated %}
+    <div class="sim-banner" role="note">
+      <strong>Simulator</strong> Routers and clients marked as simulated are synthetic demo data, not your network.
+    </div>
+    {% endif %}
+    <main id="main" class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block bare %}{% endblock %}
+{% endif %}
+</body>
+</html>

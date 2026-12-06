@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros.html" import meter, router_state, sim_tag %}
+{% block title %}Routers{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Routers</h1>
+  <p class="page-sub">{{ rows|length }} configured. Polled over the RouterOS API with a read-only account.</p>
+</header>
+
+<section class="panel">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Router</th><th>Address</th><th>Status</th><th>Model</th><th class="num">CPU</th><th class="num">Memory</th><th class="num">Temp</th><th class="num">Uptime</th><th class="num">Poll</th><th>Last answer</th></tr></thead>
+    <tbody>
+    {% for row in rows %}{% set r = row.router %}
+      <tr>
+        <td><a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a> <span class="dim">{{ r.site }}</span> {{ sim_tag(r) }}</td>
+        <td class="mono small">{{ r.host }}:{{ r.port }}{% if r.use_ssl %} <span class="tag" title="API-SSL">TLS</span>{% endif %}</td>
+        <td>{{ router_state(r) }}</td>
+        <td class="small">{{ r.model or "–" }}{% if r.version %} <span class="dim">{{ r.version }}</span>{% endif %}</td>
+        <td class="num">{{ meter(r.cpu_pct) }}</td>
+        <td class="num">{{ meter(r.memory_pct, 80, 90) }}</td>
+        <td class="num">{{ r.temperature_c | num(0, ' °C') }}</td>
+        <td class="num">{{ r.uptime_seconds | duration }}</td>
+        <td class="num small">{{ r.poll_duration_ms | num(0, ' ms') }}</td>
+        <td class="small">{{ r.last_success_at | ago }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="empty">No routers yet. {% if is_admin %}Add one below.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if is_admin %}
+<section class="panel narrow" aria-labelledby="add-h">
+  <header class="panel-head"><h2 id="add-h">Add a router</h2></header>
+  <p class="dim">Create a read-only user on the router first (see the README), then enable the <span class="mono">api-ssl</span> service. The password is encrypted before it is stored.</p>
+  {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+  <form class="form-grid" method="post" action="/routers">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field">Name<input name="name" required pattern="[A-Za-z0-9._-]+" maxlength="64" placeholder="nyk-town-pop"><small>Letters, digits, dot, dash, underscore.</small></label>
+    <label class="field">Site<input name="site" maxlength="64" placeholder="Nanyuki town"></label>
+    <label class="field">Address<input name="host" required maxlength="255" placeholder="10.0.0.1"></label>
+    <label class="field">API port<input name="port" type="number" min="1" max="65535" value="8729"></label>
+    <label class="field">Username<input name="username" required maxlength="64" value="micronoc" autocomplete="off"></label>
+    <label class="field">Password<input name="password" type="password" required maxlength="256" autocomplete="new-password"></label>
+    <label class="check"><input type="checkbox" name="use_ssl" value="true" checked> Use API-SSL (port 8729)</label>
+    <label class="check"><input type="checkbox" name="verify_tls" value="true"> Verify the router's certificate</label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Add router</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

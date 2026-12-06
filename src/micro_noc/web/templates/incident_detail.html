@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import sev, status_pill, sim_tag %}
+{% block title %}Incident {{ inc.id }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="crumbs"><a href="/incidents">Incidents</a> / #{{ inc.id }}</p>
+  <h1>{{ inc.summary }}</h1>
+  <p class="page-sub">{{ sev(inc.severity) }} {{ status_pill(inc.status) }} {{ rule_labels.get(inc.rule, inc.rule) }}{% if r %} on <a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a> {{ sim_tag(r) }}{% endif %}</p>
+</header>
+
+<div class="two-col two-col-wide">
+<section class="panel">
+  <header class="panel-head"><h2>Timeline</h2></header>
+  <ol class="timeline">
+    {% for e in inc.events %}
+    <li class="tl-{{ e.kind }}"><span class="tl-dot tl-{{ e.kind }}" aria-hidden="true"></span>
+      <span class="tl-when small dim">{{ e.ts | localtime('%d %b %H:%M:%S') }}</span>
+      <span>{{ e.message }}</span>{% if e.actor %} <span class="dim small">by {{ e.actor }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if can_edit %}
+  <form class="note-form" method="post" action="/incidents/{{ inc.id }}/note">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field">Add a note<textarea name="note" rows="2" maxlength="1000" placeholder="What you checked, who you called, what you changed"></textarea></label>
+    <div class="actions">
+      <button class="btn" type="submit">Add note</button>
+      {% if inc.status == 'open' %}<button class="btn btn-primary" type="submit" formaction="/incidents/{{ inc.id }}/ack">Acknowledge</button>{% endif %}
+      {% if inc.status != 'resolved' %}<button class="btn" type="submit" formaction="/incidents/{{ inc.id }}/resolve">Resolve</button>{% endif %}
+    </div>
+  </form>
+  {% endif %}
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Details</h2></header>
+  <dl class="kv">
+    <dt>Affected</dt><dd>
+      {% if inc.subject_type == 'client' %}<a href="/clients/{{ inc.subject_id }}">{{ inc.subject_label }}</a>
+      {% elif inc.subject_type == 'interface' %}<a class="mono" href="/interfaces/{{ inc.subject_id }}">{{ inc.subject_label }}</a>
+      {% elif inc.subject_type == 'router' and inc.subject_id %}<a class="mono" href="/routers/{{ inc.subject_id }}">{{ inc.subject_label }}</a>
+      {% else %}{{ inc.subject_label }}{% endif %}</dd>
+    <dt>Opened</dt><dd>{{ inc.opened_at | localtime('%d %b %Y %H:%M') }}</dd>
+    <dt>Last seen</dt><dd>{{ inc.last_seen_at | ago }}</dd>
+    <dt>Duration</dt><dd>{{ inc.opened_at | since(inc.resolved_at) }}</dd>
+    {% if inc.acknowledged_by %}<dt>Acknowledged</dt><dd>{{ inc.acknowledged_by }}, {{ inc.acknowledged_at | localtime }}</dd>{% endif %}
+    {% if inc.resolved_at %}<dt>Resolved</dt><dd>{{ inc.resolved_by or "Automatically" }}, {{ inc.resolved_at | localtime }}</dd>{% endif %}
+    {% if inc.reopen_count %}<dt>Re-opened</dt><dd>{{ inc.reopen_count }} times</dd>{% endif %}
+    <dt>Escalation</dt><dd>Level {{ inc.escalation_level }}</dd>
+    {% for k, v in inc.details.items() if v is not none and k != 'clients' %}
+      <dt>{{ k | replace('_', ' ') | capitalize }}</dt><dd class="mono small">{{ v }}</dd>
+    {% endfor %}
+  </dl>
+  {% if inc.details.get('clients') %}
+  <h3 class="h3">Affected clients</h3>
+  <p class="small mono">{{ inc.details['clients'] | join(', ') }}</p>
+  {% endif %}
+</section>
+</div>
+{% endblock %}
