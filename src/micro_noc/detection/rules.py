@@ -193,6 +193,27 @@ def collapse_mass(
     return out
 
 
+def fold_slow_into_congestion(findings: list[Finding]) -> list[Finding]:
+    """A full uplink makes the clients behind it slow; page once, for the cause.
+
+    When a router has a congestion finding, its per-client slow findings are dropped and
+    listed on the congestion finding instead.
+    """
+    congestion = [f for f in findings if f.rule == CONGESTION]
+    if not congestion:
+        return findings
+    slow = sorted(
+        f.subject_label
+        for f in findings
+        if f.rule in (CLIENT_SLOW, CLIENTS_SLOW_MASS) and f.subject_type == "client"
+    )
+    kept = [f for f in findings if f.rule not in (CLIENT_SLOW, CLIENTS_SLOW_MASS)]
+    if slow:
+        for f in congestion:
+            f.details = {**f.details, "slow_clients": slow[:50]}
+    return kept
+
+
 def flapping_finding(
     *,
     client_id: int,

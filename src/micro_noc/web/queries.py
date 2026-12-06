@@ -132,9 +132,13 @@ async def router_rows(session: AsyncSession) -> list[RouterRow]:
         row = rows.get(iface.router_id)
         if row is None:
             continue
-        if row.uplink is None or (iface.capacity_bps or 0) > (row.uplink.capacity_bps or 0):
+        if row.uplink is None or _traffic(iface) > _traffic(row.uplink):
             row.uplink = iface
     return list(rows.values())
+
+
+def _traffic(iface: Interface) -> float:
+    return (iface.rx_bps or 0.0) + (iface.tx_bps or 0.0)
 
 
 def active_incidents_stmt() -> Select[Incident]:
@@ -178,7 +182,15 @@ async def search_incidents(
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Incident.summary.ilike(like), Incident.subject_label.ilike(like)))
-    stmt = stmt.order_by(Incident.opened_at.desc()).limit(limit).offset(offset)
+    stmt = stmt.order_by(Incident.opened_at.desc())
+    if status == "active":
+        # Worst first, then unacknowledged, then newest: the order someone should work them.
+        items = list((await session.scalars(stmt)).all())
+        items.sort(
+            key=lambda i: (SEVERITY_ORDER[Severity(i.severity)], i.status != IncidentStatus.open)
+        )
+        return items[offset : offset + limit]
+    stmt = stmt.limit(limit).offset(offset)
     return list((await session.scalars(stmt)).all())
 
 

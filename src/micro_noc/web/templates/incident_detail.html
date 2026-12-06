@@ -13,7 +13,7 @@
   <header class="panel-head"><h2>Timeline</h2></header>
   <ol class="timeline">
     {% for e in inc.events %}
-    <li class="tl-{{ e.kind }}"><span class="tl-dot tl-{{ e.kind }}" aria-hidden="true"></span>
+    <li><span class="tl-dot tl-{{ e.kind }}" aria-hidden="true"></span>
       <span class="tl-when small dim">{{ e.ts | localtime('%d %b %H:%M:%S') }}</span>
       <span>{{ e.message }}</span>{% if e.actor %} <span class="dim small">by {{ e.actor }}</span>{% endif %}
     </li>
@@ -46,13 +46,26 @@
     {% if inc.resolved_at %}<dt>Resolved</dt><dd>{{ inc.resolved_by or "Automatically" }}, {{ inc.resolved_at | localtime }}</dd>{% endif %}
     {% if inc.reopen_count %}<dt>Re-opened</dt><dd>{{ inc.reopen_count }} times</dd>{% endif %}
     <dt>Escalation</dt><dd>Level {{ inc.escalation_level }}</dd>
-    {% for k, v in inc.details.items() if v is not none and k != 'clients' %}
-      <dt>{{ k | replace('_', ' ') | capitalize }}</dt><dd class="mono small">{{ v }}</dd>
+    {% set labels = {
+      "temperature_c": ("Temperature", " °C"), "cpu_pct": ("CPU", "%"), "memory_pct": ("Memory", "%"),
+      "util_pct": ("Utilisation", "%"), "capacity_bps": ("Capacity", " bit/s"),
+      "seconds_over": ("Time over threshold", " s"), "rtt_ms": ("Latency", " ms"),
+      "jitter_ms": ("Jitter", " ms"), "loss_pct": ("Packet loss", "%"), "drops": ("Drops", ""),
+      "window_minutes": ("Window", " min"), "failures": ("Failed polls", ""), "error": ("Error", ""),
+      "reason": ("Reason", ""), "count": ("Clients", ""), "last_seen_at": ("Last seen", "")} %}
+    {% for k, v in inc.details.items() if v is not none and k not in ('clients', 'slow_clients') %}
+      {% set label, unit = labels.get(k, (k | replace('_', ' ') | capitalize, "")) %}
+      <dt>{{ label }}</dt>
+      <dd>{% if k == 'capacity_bps' %}{{ v | bps }}{% elif k == 'last_seen_at' %}{{ v[:19] | replace('T', ' ') }} UTC{% elif v is number %}{{ v | round(1) | string | replace('.0', '') }}{{ unit }}{% else %}<span class="mono small">{{ v }}</span>{% endif %}</dd>
     {% endfor %}
   </dl>
   {% if inc.details.get('clients') %}
   <h3 class="h3">Affected clients</h3>
   <p class="small mono">{{ inc.details['clients'] | join(', ') }}</p>
+  {% endif %}
+  {% if inc.details.get('slow_clients') %}
+  <h3 class="h3">Clients slowed by this congestion</h3>
+  <p class="small mono">{{ inc.details['slow_clients'] | join(', ') }}</p>
   {% endif %}
 </section>
 </div>

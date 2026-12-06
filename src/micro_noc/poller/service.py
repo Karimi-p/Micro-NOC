@@ -192,6 +192,7 @@ class Poller:
         await ingest.record_samples(session, router, clients, now)
         findings += await ingest.congestion_findings(session, router, interfaces, th, now)
         findings += await ingest.health_findings(session, router, th)
+        findings = rules.fold_slow_into_congestion(findings)
         router.poll_duration_ms = round((time.perf_counter() - started) * 1000, 1)
         changes = await engine.reconcile(
             session,

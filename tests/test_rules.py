@@ -320,3 +320,21 @@ def test_missing_temperature_never_alerts(th, t0) -> None:
 def test_not_enough_health_samples(th, t0) -> None:
     samples = [hs(t0, 0, cpu=99)]
     assert rules.router_health_findings(router_id=1, label="r", samples=samples, th=th) == []
+
+
+def test_slow_clients_fold_into_congestion(th, t0) -> None:
+    cong = rules.congestion_finding(
+        interface_id=4,
+        router_id=7,
+        label="likii ether1",
+        capacity_bps=100_000_000,
+        samples=series(t0, [95.0] * 11),
+        th=th,
+    )
+    assert cong is not None
+    out = rules.fold_slow_into_congestion([cong, _slow(1), _slow(2), _offline(3)])
+    assert [f.rule for f in out] == [rules.CONGESTION, rules.CLIENT_OFFLINE]
+    assert out[0].details["slow_clients"] == ["s01", "s02"]
+    # Without congestion, nothing changes
+    plain = [_slow(1), _offline(3)]
+    assert rules.fold_slow_into_congestion(plain) == plain

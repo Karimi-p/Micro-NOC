@@ -88,7 +88,7 @@
 <section class="panel" aria-labelledby="routers-h">
   <header class="panel-head"><h2 id="routers-h">Routers</h2><a class="small" href="/routers">Manage routers</a></header>
   <div class="table-wrap">
-  <table class="table">
+  <table class="table table-routers">
     <thead><tr><th>Router</th><th>Status</th><th class="num">CPU</th><th class="num">Temp</th><th>Uplink</th><th class="num">Clients</th><th class="num">Incidents</th></tr></thead>
     <tbody>
     {% for row in rows %}{% set r = row.router %}
@@ -97,7 +97,7 @@
         <td>{{ router_state(r) }}</td>
         <td class="num">{{ meter(r.cpu_pct, 70, 85) }}</td>
         <td class="num {% if r.temperature_c and r.temperature_c >= 70 %}t-crit{% endif %}">{{ r.temperature_c | num(0, ' °C') }}</td>
-        <td>{% if row.uplink %}<span class="mono small">{{ row.uplink.rx_bps | bps }}</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td class="nowrap">{% if row.uplink %}<span class="mono small">{{ row.uplink.rx_bps | bps }}</span>{% else %}<span class="dim">–</span>{% endif %}</td>
         <td class="num">{{ row.clients_total - row.clients_by_status.get('offline', 0) }}<span class="dim">/{{ row.clients_total }}</span></td>
         <td class="num">{% if row.incidents %}<a class="t-{{ 'crit' if row.worst == 'critical' else 'warn' }}" href="/incidents?router_id={{ r.id }}">{{ row.incidents }}</a>{% else %}<span class="dim">0</span>{% endif %}</td>
       </tr>

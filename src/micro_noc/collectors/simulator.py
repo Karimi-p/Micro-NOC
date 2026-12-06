@@ -163,6 +163,7 @@ class SimRouter:
     down_until: datetime | None = None
     cpu_spike_until: datetime | None = None
     hot_until: datetime | None = None
+    surge_from: datetime | None = None
     surge_until: datetime | None = None
     cpu: float = 8.0
     mem: float = 30.0
@@ -268,6 +269,9 @@ class SimulatedFleet:
         timau.clients[5].chronic_slow = True
         likii.clients[7].flappy = True
         town[11].slow_until = now + timedelta(minutes=45)
+        # Likii's uplink has been filling up for a few minutes already (shows in back-filled
+        # history too), so a congestion incident opens soon after start.
+        likii.surge_from = now - timedelta(minutes=7)
         likii.surge_until = now + timedelta(minutes=50)
         timau.hot_until = now + timedelta(minutes=40)
 
@@ -289,6 +293,7 @@ class SimulatedFleet:
         if r.temp is not None and chance(0.004):
             r.hot_until = now + timedelta(minutes=rng.randint(10, 30))
         if r.uplink_bps <= 100 * MBIT and chance(0.01):
+            r.surge_from = now
             r.surge_until = now + timedelta(minutes=rng.randint(8, 25))
 
         activity = diurnal_activity(now.astimezone(EAT))
@@ -489,6 +494,8 @@ class SimulatedFleet:
         for i in range(steps, 0, -1):
             ts = now - timedelta(seconds=i * step_seconds)
             act = diurnal_activity(ts.astimezone(EAT)) * rng.uniform(0.85, 1.15)
+            if r.surge_from and r.surge_until and r.surge_from <= ts < r.surge_until:
+                act *= 2.4
             down = min(r.uplink_bps * 0.985, total_plan * act)
             up = down * rng.uniform(0.18, 0.3)
             cpu = 4 + 18 * down / r.uplink_bps + rng.uniform(0, 4)
