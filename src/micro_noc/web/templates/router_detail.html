@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "macros.html" import meter, router_state, sim_tag, sev, client_state %}
+{% block title %}{{ r.name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="crumbs"><a href="/routers">Routers</a></p>
+  <h1 class="mono">{{ r.name }} {{ router_state(r) }} {{ sim_tag(r) }}</h1>
+  <p class="page-sub">{{ r.site or "No site set" }}. {{ r.model or "Model unknown" }}{% if r.version %}, RouterOS {{ r.version }}{% endif %}. Up {{ r.uptime_seconds | duration }}.</p>
+</header>
+{% if r.last_error and r.status != 'up' %}<p class="callout callout-crit">Last poll failed: <span class="mono">{{ r.last_error }}</span></p>{% endif %}
+
+<section class="vitals vitals-4">
+  <div class="vital"><p class="vital-label">CPU</p><p class="vital-value">{{ r.cpu_pct | num(0) }}<span>%</span></p></div>
+  <div class="vital"><p class="vital-label">Memory used</p><p class="vital-value">{{ r.memory_pct | num(0) }}<span>%</span></p></div>
+  <div class="vital"><p class="vital-label">Temperature</p><p class="vital-value">{{ r.temperature_c | num(0) }}<span>{% if r.temperature_c is not none %} °C{% endif %}</span></p></div>
+  <div class="vital"><p class="vital-label">Clients</p><p class="vital-value">{{ client_total - client_counts.get('offline', 0) }}<span>/{{ client_total }}</span></p><p class="vital-note"><a href="/clients?router_id={{ r.id }}&status=offline">{{ client_counts.get('offline', 0) }} offline</a></p></div>
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2>CPU, memory and temperature</h2><span class="dim small">Last 6 hours</span></header>
+  <div class="chart" data-chart="health" data-src="/api/v1/routers/{{ r.id }}/health?hours=6" aria-label="Router health chart"></div>
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2>Interfaces</h2><span class="dim small">Set a capacity to get utilisation and congestion alerts</span></header>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Interface</th><th>Type</th><th class="num">In</th><th class="num">Out</th><th>Utilisation</th><th>Capacity</th></tr></thead>
+    <tbody>
+    {% for i in ifaces %}
+      <tr class="{% if not i.running and not i.disabled %}row-warn{% endif %}">
+        <td><a class="mono" href="/interfaces/{{ i.id }}">{{ i.name }}</a> {% if i.comment %}<span class="dim small">{{ i.comment }}</span>{% endif %}{% if i.disabled %} <span class="tag">Disabled</span>{% elif not i.running %} <span class="tag tag-warn">Not running</span>{% endif %}</td>
+        <td class="small dim">{{ i.type }}</td>
+        <td class="num mono small">{{ i.rx_bps | bps }}</td>
+        <td class="num mono small">{{ i.tx_bps | bps }}</td>
+        <td>{{ meter(i.util_pct, 70, 85) }}</td>
+        <td>
+          {% if can_edit %}
+          <form class="inline-form" method="post" action="/interfaces/{{ i.id }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf }}">
+            <input type="hidden" name="back" value="/routers/{{ r.id }}">
+            {% if i.monitored %}<input type="hidden" name="monitored" value="true">{% endif %}
+            <label class="sr-only" for="cap-{{ i.id }}">Capacity of {{ i.name }} in Mbit/s</label>
+            <input id="cap-{{ i.id }}" class="input-small" name="capacity_mbps" inputmode="decimal" value="{{ (i.capacity_bps / 1000000) | round(1) | string | replace('.0', '') if i.capacity_bps else '' }}" placeholder="Mbit/s">
+            <button class="btn btn-small" type="submit">Save</button>
+          </form>
+          {% else %}{{ ((i.capacity_bps or 0) / 1000000) | num(0, ' Mbit/s') if i.capacity_bps else '–' }}{% endif %}
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No interfaces yet. They appear after the first successful poll.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="two-col">
+<section class="panel">
+  <header class="panel-head"><h2>Open incidents</h2><a class="small" href="/incidents?router_id={{ r.id }}">All for this router</a></header>
+  {% if incidents %}
+  <ul class="plain-list">
+    {% for i in incidents %}<li>{{ sev(i.severity) }} <a href="/incidents/{{ i.id }}">{{ i.summary }}</a> <span class="dim small">{{ i.opened_at | ago }}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="dim">No open incidents on this router.</p>{% endif %}
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Clients needing a look</h2><a class="small" href="/clients?router_id={{ r.id }}">All {{ client_total }} clients</a></header>
+  <ul class="plain-list">
+    {% for c in clients if c.status != 'online' %}<li>{{ client_state(c.status) }} <a href="/clients/{{ c.id }}">{{ c.name }}</a> <span class="mono dim small">{{ c.ip or '' }}</span></li>
+    {% else %}<li class="dim">Every client on this router is online.</li>{% endfor %}
+  </ul>
+</section>
+</div>
+
+{% if is_admin %}
+<section class="panel narrow">
+  <header class="panel-head"><h2>Connection</h2></header>
+  <p class="small"><span class="mono">{{ r.username }}@{{ r.host }}:{{ r.port }}</span>, {{ "API-SSL" if r.use_ssl else "plain API (unencrypted)" }}{% if r.use_ssl %}, certificate {{ "verified" if r.verify_tls else "not verified" }}{% endif %}. Ping checks are {{ "on" if r.ping_clients else "off" }}.</p>
+  <div class="actions">
+    <form hx-post="/routers/{{ r.id }}/test" hx-target="#test-out" hx-swap="innerHTML" method="post" action="/routers/{{ r.id }}/test">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn" type="submit">Test connection</button>
+    </form>
+    <form method="post" action="/routers/{{ r.id }}/toggle">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn" type="submit">{{ "Pause polling" if r.enabled else "Resume polling" }}</button>
+    </form>
+    <form method="post" action="/routers/{{ r.id }}/delete" data-confirm="Delete {{ r.name }} and all its history?">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn btn-danger" type="submit">Delete router</button>
+    </form>
+  </div>
+  <div id="test-out" aria-live="polite"></div>
+</section>
+{% endif %}
+{% endblock %}

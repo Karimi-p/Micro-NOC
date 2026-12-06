@@ -1,0 +1,102 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "micro-noc"
+version = "1.0.0"
+description = "Monitors MikroTik networks, flags offline or slow clients and detects interface congestion."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Peter Karimi Waithaka" }]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "asyncpg>=0.29",
+    "alembic>=1.13",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.9",
+    "itsdangerous>=2.2",
+    "argon2-cffi>=23.1",
+    "cryptography>=42",
+    "librouteros>=3.4",
+    "icmplib>=3.0",
+    "httpx>=0.27",
+    "aiosmtplib>=3.0",
+    "prometheus-client>=0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=5",
+    "aiosqlite>=0.20",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+screenshots = ["playwright>=1.45"]
+
+[project.scripts]
+micro-noc = "micro_noc.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/micro_noc"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "C4", "PT", "RET"]
+ignore = [
+    "S101",   # assert is fine in tests and for type narrowing
+    "S311",   # random is used for the simulator, not for crypto
+    "RUF012",
+    "B008",   # FastAPI Depends() in defaults
+    "RUF001", # en dashes in display strings are intentional
+    "PT019",  # FastAPI handlers use "_" for auth dependencies, not pytest fixtures
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S108"]
+"alembic/*" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["micro_noc"]
+
+[[tool.mypy.overrides]]
+module = ["librouteros.*", "icmplib.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["micro_noc.web.routes", "micro_noc.api.*"]
+# FastAPI route handlers are typed through their signatures; untyped decorator returns are fine here.
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:passlib.*"]
+
+[tool.coverage.run]
+source = ["micro_noc"]
+branch = true
+concurrency = ["greenlet", "thread"]
+
+[tool.coverage.report]
+skip_covered = false
+show_missing = true
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

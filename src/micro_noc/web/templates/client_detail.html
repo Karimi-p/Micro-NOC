@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import client_state, sim_tag, sev, status_pill %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="crumbs"><a href="/clients">Clients</a> / <a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a></p>
+  <h1>{{ c.name }} {{ client_state(c.status) }} {{ sim_tag(r) }}</h1>
+  <p class="page-sub">{{ {"pppoe": "PPPoE session", "hotspot": "Hotspot session", "dhcp": "DHCP lease"}.get(c.kind, c.kind) }}{% if c.comment %}, {{ c.comment }}{% endif %}. First seen {{ c.first_seen_at | localtime('%d %b %Y') }}.</p>
+</header>
+
+<section class="vitals vitals-4">
+  <div class="vital {% if c.rtt_ms and c.rtt_ms > th.slow_latency_ms %}is-warn{% endif %}"><p class="vital-label">Latency</p><p class="vital-value">{{ c.rtt_ms | num(0) }}<span>{% if c.rtt_ms is not none %} ms{% endif %}</span></p><p class="vital-note">Jitter {{ c.jitter_ms | num(0, ' ms') }}</p></div>
+  <div class="vital {% if c.loss_pct and c.loss_pct > th.slow_loss_pct %}is-warn{% endif %}"><p class="vital-label">Packet loss</p><p class="vital-value">{{ c.loss_pct | num(0) }}<span>{% if c.loss_pct is not none %}%{% endif %}</span></p><p class="vital-note">Checked {{ c.last_ping_at | ago }}</p></div>
+  <div class="vital"><p class="vital-label">Using now</p><p class="vital-value mono-num">{{ c.rate_down_bps | bps }}</p><p class="vital-note">Up {{ c.rate_up_bps | bps }}</p></div>
+  <div class="vital"><p class="vital-label">Plan</p><p class="vital-value mono-num">{{ c.max_limit_down_bps | bps if c.max_limit_down_bps else "–" }}</p><p class="vital-note">{% if c.queue_name %}Queue <span class="mono">{{ c.queue_name }}</span>{% else %}No simple queue{% endif %}</p></div>
+</section>
+
+<div class="two-col">
+<section class="panel">
+  <header class="panel-head"><h2>Identity</h2></header>
+  <dl class="kv">
+    <dt>IP address</dt><dd class="mono">{{ c.ip or "–" }}</dd>
+    <dt>MAC address</dt><dd class="mono">{{ c.mac or "–" }}</dd>
+    <dt>Router</dt><dd><a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a> <span class="dim">{{ r.site }}</span></dd>
+    <dt>Session</dt><dd>{% if c.present %}Connected for {{ c.session_uptime_seconds | duration }}{% else %}Not connected, last seen {{ c.last_seen_at | ago }}{% endif %}</dd>
+  </dl>
+</section>
+<section class="panel">
+  <header class="panel-head"><h2>Connects and drops</h2><span class="dim small">Latest 20</span></header>
+  <ol class="timeline">
+    {% for e in events %}<li><span class="tl-dot tl-{{ e.event }}" aria-hidden="true"></span>{{ "Connected" if e.event == "up" else "Dropped" }} <span class="dim small">{{ e.ts | localtime('%d %b %H:%M:%S') }}</span></li>
+    {% else %}<li class="dim">No session changes recorded.</li>{% endfor %}
+  </ol>
+</section>
+</div>
+
+<section class="panel">
+  <header class="panel-head"><h2>Latency and loss</h2><span class="dim small">Last 6 hours</span></header>
+  <div class="chart" data-chart="latency" data-src="/api/v1/clients/{{ c.id }}/series?hours=6" data-threshold="{{ th.slow_latency_ms }}" aria-label="Latency chart"></div>
+</section>
+
+<section class="panel">
+  <header class="panel-head"><h2>Incidents for this client</h2></header>
+  {% if incidents %}
+  <ul class="plain-list">{% for i in incidents %}<li>{{ sev(i.severity) }} {{ status_pill(i.status) }} <a href="/incidents/{{ i.id }}">{{ i.summary }}</a> <span class="dim small">{{ i.opened_at | localtime }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="dim">No incidents recorded for this client.</p>{% endif %}
+</section>
+{% endblock %}

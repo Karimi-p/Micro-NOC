@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v1]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: micronoc
+          POSTGRES_USER: micronoc
+          POSTGRES_PASSWORD: micronoc
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U micronoc" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Ruff
+        run: |
+          ruff check src tests alembic
+          ruff format --check src tests alembic
+      - name: Mypy
+        run: mypy
+      - name: Tests
+        run: pytest --cov=micro_noc --cov-report=term-missing --cov-fail-under=80
+      - name: Migrations apply cleanly to PostgreSQL
+        env:
+          MICRONOC_DATABASE_URL: postgresql+asyncpg://micronoc:micronoc@localhost:5432/micronoc
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t micro-noc:ci .
+      - name: Compose file is valid
+        run: cp .env.example .env && docker compose config --quiet

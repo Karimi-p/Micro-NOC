@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Clients</h1>
+  <p class="page-sub">PPPoE and hotspot sessions and DHCP leases seen on your routers. Search by name, IP, MAC or comment.</p>
+</header>
+<section class="panel">
+  <form class="filters" method="get" action="/clients" hx-get="/clients" hx-target="#client-rows" hx-trigger="input changed delay:300ms from:input[name=q], change" hx-push-url="true" role="search">
+    <label class="field field-grow"><span class="sr-only">Search clients</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Search name, IP, MAC, comment" autocomplete="off">
+    </label>
+    <label class="field"><span class="sr-only">Status</span>
+      <select name="status">
+        {% for v, l in [("", "Any status"), ("offline", "Offline"), ("degraded", "Slow"), ("unknown", "Missing"), ("online", "Online")] %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span class="sr-only">Router</span>
+      <select name="router_id">
+        <option value="">Any router</option>
+        {% for r in routers %}<option value="{{ r.id }}" {% if router_id == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field"><span class="sr-only">Type</span>
+      <select name="kind">
+        {% for v, l in [("", "Any type"), ("pppoe", "PPPoE"), ("hotspot", "Hotspot"), ("dhcp", "DHCP")] %}<option value="{{ v }}" {% if kind == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </label>
+    <noscript><button class="btn" type="submit">Filter</button></noscript>
+  </form>
+  <div class="table-wrap">
+  <table class="table table-clients">
+    <thead><tr><th>Client</th><th>Status</th><th>IP / MAC</th><th>Router</th><th class="num">Latency</th><th class="num">Loss</th><th class="num">Using now</th><th class="num">Plan</th><th>Session</th></tr></thead>
+    <tbody id="client-rows">{% include "partials/client_rows.html" %}</tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

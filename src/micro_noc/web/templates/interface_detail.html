@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "macros.html" import meter, sim_tag %}
+{% block title %}{{ iface.name }} on {{ r.name }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="crumbs"><a href="/routers">Routers</a> / <a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a></p>
+  <h1 class="mono">{{ iface.name }} {{ sim_tag(r) }}</h1>
+  <p class="page-sub">{{ iface.comment or iface.type }}. {% if iface.capacity_bps %}Capacity {{ iface.capacity_bps | bps }}; congestion alert above {{ th.congestion_util_pct | num(0) }}% for {{ th.congestion_minutes | num(0) }} minutes.{% else %}No capacity set, so utilisation and congestion alerts are off.{% endif %}</p>
+</header>
+
+<section class="vitals vitals-4">
+  <div class="vital"><p class="vital-label">In (rx)</p><p class="vital-value mono-num">{{ iface.rx_bps | bps }}</p></div>
+  <div class="vital"><p class="vital-label">Out (tx)</p><p class="vital-value mono-num">{{ iface.tx_bps | bps }}</p></div>
+  <div class="vital {% if iface.util_pct and iface.util_pct >= th.congestion_util_pct %}is-crit{% endif %}"><p class="vital-label">Utilisation</p><p class="vital-value">{{ iface.util_pct | num(0) }}<span>{% if iface.util_pct is not none %}%{% endif %}</span></p></div>
+  <div class="vital"><p class="vital-label">Link</p><p class="vital-value small-value">{{ "Running" if iface.running else ("Disabled" if iface.disabled else "Down") }}</p></div>
+</section>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>Traffic</h2>
+    <nav class="seg" aria-label="Time range">
+      {% for h, label in [(1, "1 h"), (6, "6 h"), (24, "24 h"), (168, "7 d")] %}
+        <a href="?hours={{ h }}" {% if hours == h %}aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <div class="chart chart-tall" data-chart="traffic" data-src="/api/v1/interfaces/{{ iface.id }}/series?hours={{ hours }}" data-capacity="{{ iface.capacity_bps or '' }}" data-threshold="{{ th.congestion_util_pct }}" aria-label="Traffic chart for {{ iface.name }}"></div>
+</section>
+
+{% if can_edit %}
+<section class="panel narrow">
+  <header class="panel-head"><h2>Alerting for this interface</h2></header>
+  <form class="form-grid" method="post" action="/interfaces/{{ iface.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label class="field">Capacity in Mbit/s<input name="capacity_mbps" inputmode="decimal" value="{{ (iface.capacity_bps / 1000000) | round(1) if iface.capacity_bps else '' }}" placeholder="e.g. 100"><small>Use the contracted or radio rate, not the port speed. Leave empty to turn utilisation off.</small></label>
+    <label class="check"><input type="checkbox" name="monitored" value="true" {% if iface.monitored %}checked{% endif %}> Raise congestion incidents</label>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

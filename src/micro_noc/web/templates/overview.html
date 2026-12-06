@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "macros.html" import incident_row, meter, router_state, sim_tag %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div id="live" hx-get="/" hx-select="#live" hx-target="this" hx-swap="outerHTML" hx-trigger="every 20s">
+<header class="page-head">
+  <h1>Network overview</h1>
+  <p class="page-sub">Updated {{ summary.poller_seen_at | ago if summary.poller_seen_at else "when the poller first runs" }}. Refreshes every 20 seconds.</p>
+</header>
+
+<section class="vitals" aria-label="Network vitals">
+  <div class="vital {% if summary.routers_down %}is-crit{% endif %}">
+    <p class="vital-label">Routers answering</p>
+    <p class="vital-value">{{ summary.routers_up }}<span>/{{ summary.routers_total }}</span></p>
+    {% if summary.routers_down %}<p class="vital-note">{{ summary.routers_down }} unreachable</p>{% endif %}
+  </div>
+  <div class="vital">
+    <p class="vital-label">Clients online</p>
+    <p class="vital-value">{{ summary.clients_by_status.online + summary.clients_by_status.degraded }}<span>/{{ summary.clients_total }}</span></p>
+    <p class="vital-note">
+      <a href="/clients?status=offline" class="{% if summary.clients_by_status.offline %}t-crit{% endif %}">{{ summary.clients_by_status.offline }} offline</a>,
+      <a href="/clients?status=degraded" class="{% if summary.clients_by_status.degraded %}t-warn{% endif %}">{{ summary.clients_by_status.degraded }} slow</a>
+    </p>
+  </div>
+  <div class="vital {% if summary.incidents_by_severity.critical %}is-crit{% elif summary.incidents_open %}is-warn{% endif %}">
+    <p class="vital-label">Incidents needing someone</p>
+    <p class="vital-value">{{ summary.incidents_open }}</p>
+    <p class="vital-note">{{ summary.incidents_by_severity.critical }} critical, {{ summary.incidents_ack }} acknowledged</p>
+  </div>
+</section>
+
+<div class="overview-grid">
+  <section class="panel fleet" aria-labelledby="fleet-h">
+    <header class="panel-head">
+      <h2 id="fleet-h">Every client, by router</h2>
+      <ul class="legend" aria-label="Legend">
+        <li><i class="cell cell-online"></i>Online</li>
+        <li><i class="cell cell-degraded"></i>Slow</li>
+        <li><i class="cell cell-offline"></i>Offline</li>
+        <li><i class="cell cell-unknown"></i>Missing</li>
+      </ul>
+    </header>
+    {% for row in rows if row.router.enabled %}
+      {% set r = row.router %}
+      {% set cells = grid.get(r.id, []) %}
+      <div class="fleet-row {% if r.status == 'down' %}is-down{% endif %}">
+        <div class="fleet-id">
+          <a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a>
+          <span class="fleet-site">{{ r.site }}</span>
+          {{ router_state(r) }}
+        </div>
+        <div class="fleet-uplink">
+          {% if row.uplink %}
+            <span class="dim small">Uplink</span>
+            <a href="/interfaces/{{ row.uplink.id }}">{{ meter(row.uplink.util_pct) }}</a>
+          {% endif %}
+        </div>
+        <div class="cells" role="list" aria-label="{{ cells|length }} clients on {{ r.name }}">
+          {% for c in cells %}<a role="listitem" class="cell cell-{{ c.status }}" href="/clients/{{ c.id }}" title="{{ c.name }} {{ c.ip or '' }}: {{ {'online':'online','degraded':'slow','offline':'offline','unknown':'missing'}[c.status|string] }}{% if c.rtt_ms is not none %}, {{ c.rtt_ms|num(0) }} ms{% endif %}"></a>{% else %}<span class="dim small">No clients seen yet</span>{% endfor %}
+        </div>
+      </div>
+    {% else %}
+      <div class="empty">
+        <p>No routers yet.</p>
+        {% if is_admin %}<p><a href="/routers">Add your first router</a> or start the poller with <code>MICRONOC_SIMULATOR=true</code> to explore with demo data.</p>{% endif %}
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="panel attention" aria-labelledby="att-h">
+    <header class="panel-head">
+      <h2 id="att-h">Needs attention</h2>
+      <a class="small" href="/incidents">All incidents</a>
+    </header>
+    {% if incidents %}
+      <ul class="inc-list">
+        {% for i in incidents %}{{ incident_row(i, router_names, csrf, can_edit, "/") }}{% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty quiet-ok">
+        <p>Nothing is wrong right now.</p>
+        <p class="dim">New problems show up here within one poll.</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel" aria-labelledby="routers-h">
+  <header class="panel-head"><h2 id="routers-h">Routers</h2><a class="small" href="/routers">Manage routers</a></header>
+  <div class="table-wrap">
+  <table class="table table-routers">
+    <thead><tr><th>Router</th><th>Status</th><th class="num">CPU</th><th class="num">Temp</th><th>Uplink</th><th class="num">Clients</th><th class="num">Incidents</th></tr></thead>
+    <tbody>
+    {% for row in rows %}{% set r = row.router %}
+      <tr>
+        <td><a class="mono" href="/routers/{{ r.id }}">{{ r.name }}</a> <span class="dim">{{ r.site }}</span> {{ sim_tag(r) }}</td>
+        <td>{{ router_state(r) }}</td>
+        <td class="num">{{ meter(r.cpu_pct, 70, 85) }}</td>
+        <td class="num {% if r.temperature_c and r.temperature_c >= 70 %}t-crit{% endif %}">{{ r.temperature_c | num(0, ' °C') }}</td>
+        <td class="nowrap">{% if row.uplink %}<span class="mono small">{{ row.uplink.rx_bps | bps }}</span>{% else %}<span class="dim">–</span>{% endif %}</td>
+        <td class="num">{{ row.clients_total - row.clients_by_status.get('offline', 0) }}<span class="dim">/{{ row.clients_total }}</span></td>
+        <td class="num">{% if row.incidents %}<a class="t-{{ 'crit' if row.worst == 'critical' else 'warn' }}" href="/incidents?router_id={{ r.id }}">{{ row.incidents }}</a>{% else %}<span class="dim">0</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+</div>
+{% endblock %}
