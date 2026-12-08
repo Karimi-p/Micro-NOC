@@ -9,7 +9,7 @@ description = "Monitors MikroTik networks, flags offline or slow clients and det
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
-authors = [{ name = "Peter Karimi Waithaka" }]
+authors = [{ name = "Karimi Waithaka" }]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
